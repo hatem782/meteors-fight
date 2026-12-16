@@ -1,0 +1,21 @@
+.target-panel {
+  position: fixed;
+  left: 50%;
+  bottom: calc(112px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  min-width: 200px;
+  padding: 6px 12px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.target-panel__title {
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.target-panel__info {
+  margin-top: 2px;
+  font-size: 10px;
+  opacity: 0.85;
+}

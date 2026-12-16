@@ -1,0 +1,21 @@
+.legend {
+  margin-top: 6px;
+  padding: 5px 8px;
+  max-width: 170px;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.legend__swatch {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 5px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  vertical-align: middle;
+}
+
+.legend__nearest { margin-top: 3px; color: #bff; }
+.legend__nearest--danger { color: #ff6a6a; }
+.legend__clear { opacity: 0.7; }

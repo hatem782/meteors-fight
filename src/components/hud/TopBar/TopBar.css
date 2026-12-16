@@ -1,0 +1,32 @@
+.top-bar {
+  position: fixed;
+  top: env(safe-area-inset-top);
+  left: 0;
+  right: 0;
+  display: flex;
+  gap: 6px;
+  padding: 8px;
+  pointer-events: none;
+}
+
+.top-bar__stat {
+  padding: 4px 10px;
+  white-space: nowrap;
+}
+.top-bar__stat b {
+  font-size: 18px;
+  color: var(--accent);
+}
+
+.top-bar__combo {
+  font-style: normal;
+  color: var(--gold);
+  margin-left: 4px;
+  font-size: 12px;
+}
+
+.top-bar__shield {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 10px;
+}

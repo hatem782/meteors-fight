@@ -1,48 +1,123 @@
 # Meteor Storm AR
 
-A web-based AR shooter. Your phone's camera shows your room. Meteors fly in from every direction (360°), and your phone holds twin ship cannons. Turn to aim, and fire with the two FIRE buttons or by tapping the screen. Everything is in one file, `index.html` (three.js loads from a CDN). No app, ARCore or WebXR is needed.
+A web AR shooter. Your phone's camera shows your room, meteors fly in from around you, and your phone holds two ship cannons. It runs in the browser. You don't need an app, ARCore or WebXR, so it also works on phones without AR support or a gyroscope (e.g. Redmi 10C).
 
-## How it stays "in place" without ARCore
+Built with **Vite + React + TypeScript + three.js + Zustand**.
 
-| Phone | Tracking mode (picked automatically) |
+## Quick start
+
+```bash
+npm install
+npm run dev          # http://localhost:5173 (desktop: drag / arrow keys to look, Space to fire, N = nova)
+npm run dev:https    # HTTPS on your LAN, so a phone can open it (accept the self-signed certificate)
+npm run build        # type-check + production build in dist/
+npm run preview      # serve the production build
+```
+
+Phones only allow the camera and motion sensors on **HTTPS** (or `localhost`). To play on a phone:
+
+- **Same Wi-Fi:** `npm run dev:https`, then open the `https://192.168.x.x:5173` address it prints and accept the certificate warning.
+- **Hosting:** `npm run build` and deploy the `dist/` folder to any static HTTPS host (Netlify Drop, GitHub Pages, Vercel...). `base: './'` makes it work from a sub-folder too.
+
+## How to play
+
+- Rotate the phone to aim. The **left FIRE button**, or tapping the left half of the screen, fires the left cannon. The right side fires the right cannon.
+- **Colour = hits left.** WHITE 1 · YELLOW 2 · GREEN 3 · ORANGE 4 · RED 5 · VIOLET 6 · BLUE 7 · INDIGO 8 · BLACK 9. A damaged meteor changes to the lighter colour that matches its remaining hits.
+- **Shapes:** pebble (fast), rock, comet (weaves), boulder (splits into 3), and from wave 3, swarms.
+- **Radar:** the top is where you face. ▲/▼ means the meteor is above or below you. Blinking red means impact in under 5 s. The amber arc is the spawn area, and green squares are your wingmen.
+- **Upgrade cards** at score milestones: damage, fire rate, multishot, bolt speed, piercing, homing missiles, wingman ships, shield, nova charges, slower meteors.
+- **Settings (⚙):** spawn area (default 90° wide, 60° at eye level), FOV, tracking mode, aim assist, labels, sound.
+
+## Architecture
+
+The key rule: **the game runs outside React.** React renders the UI. The engine renders the 3D scene and canvases at 60 fps. They meet in two small stores.
+
+```
+                 ┌────────────── calls methods ──────────────┐
+                 │  game.start(), pickUpgrade(), fireNova()   │
+   React UI ─────┘                                            ▼
+ (components/)  ◄── reads ── useGameStore (HUD snapshot) ◄── Game (game/Game.ts)
+                ◄── reads/writes ── useSettings ── read ──►   │ owns every subsystem,
+                                                              │ runs requestAnimationFrame
+                                                              ▼
+                     tracking · meteors · weapons · player · hud · audio · engine
+```
+
+- `Game` writes a **HUD snapshot** to `useGameStore` about 8× per second (`publishHud`). It never writes per frame, so React re-renders stay cheap.
+- Components get the `Game` instance with `useGame()` and call its public methods. They never touch three.js.
+- Game code reads settings with `getSettings()`. Components use the `useSettings()` hook. Both read the same persisted store.
+
+### Folder map
+
+```
+src/
+├── main.tsx, App.tsx          entry + which overlay is shown for each phase
+├── config/                    ★ PURE DATA: start here to tweak the game
+│   ├── constants.ts           tuning numbers (speeds, distances, timers, scoring)
+│   ├── meteors.ts             colour tiers (colour = hits) + meteor shapes
+│   └── upgrades.ts            upgrade cards + the stats they modify
+├── state/
+│   ├── gameStore.ts           phase, HUD snapshot, banner, card choices, result
+│   └── settingsStore.ts       persisted user settings
+├── game/                      ENGINE (plain TypeScript, no React)
+│   ├── Game.ts                orchestrator: wiring, frame loop, public API
+│   ├── GameContext.ts         React context + useGame()
+│   ├── engine/                Stage (renderer/scene/camera), Particles, assets, cameraFeed
+│   ├── tracking/              MotionSensors, VisionTracker, OrientationController
+│   ├── meteors/               Meteor, MeteorField (owns meteors), WaveDirector (what/where/when)
+│   ├── weapons/               Cannons, BoltPool, MissileLauncher, WingmanSquadron, Nova, targeting
+│   ├── player/                PlayerShip (shield, novas), Progression (score, combo, card milestones)
+│   ├── hud/                   HudOverlay (brackets/arrows/crosshair canvas), RadarRenderer
+│   ├── input/                 GunTriggers (two independent triggers)
+│   ├── effects/               explosions
+│   └── audio/                 Sfx (synthesised Web Audio, no files)
+├── components/                UI (one folder per component, each with its own .css)
+│   ├── GameViewport/          creates the Game, renders video + canvases, provides context
+│   ├── TouchLayer/            screen taps → left/right cannon, drag-to-look
+│   ├── hud/                   TopBar, Radar, Legend, TargetPanel, SideBar, FireButton, NovaButton, Banner, DamageFlash
+│   ├── overlays/              StartScreen, SettingsPanel, UpgradeCards, GameOver (+ shared Overlay)
+│   └── common/                ProgressBar, SpawnAreaFields, TierChips
+├── styles/global.css          design tokens (colours) + shared classes (.panel, .btn-big, .form-row)
+└── utils/math.ts              clamp, damp, headingOf, segmentHitsSphere...
+legacy/                        the original single-file version, kept for reference
+```
+
+### Frame loop (`Game.frame`)
+
+1. `OrientationController.update`: where the camera points
+2. While playing: `WaveDirector` spawns → `MeteorField` moves meteors and resolves impacts → `Progression` / `PlayerShip` → `Nova` → warning beeps
+3. `findAimTarget`: the meteor under the crosshair
+4. Weapons: `Cannons`, `MissileLauncher`, `WingmanSquadron`, `BoltPool` (moves bolts + collisions)
+5. `Particles` → `Stage.render()` → `HudOverlay.draw` → `RadarRenderer.draw`
+6. Every 0.12 s: `publishHud()` → React
+
+### Game phases
+
+`menu → starting → playing ⇄ cards → over → (PLAY AGAIN) playing`. The game is paused while choosing a card or while settings are open.
+
+### Tracking (`game/tracking/`)
+
+The player stands at the origin and only **rotates** (3-DoF). The camera video is the background, and the transparent 3D canvas sits on top. `Stage.resize` matches the virtual camera's focal length to the video, which is drawn with `object-fit: cover`.
+
+| mode | used when | how |
+|---|---|---|
+| `gyro` | the phone has a gyroscope | `deviceorientation` → quaternion |
+| `vision` | no gyroscope, but there's a camera + accelerometer | `VisionTracker` matches each camera frame against the previous one to measure turning. The accelerometer corrects up/down drift. |
+| `touch` | desktop / no sensors | drag, arrow keys |
+
+"Auto" chooses the best available mode and upgrades it if sensors report late.
+
+## Common changes
+
+| I want to... | Edit |
 |---|---|
-| Has a gyroscope | **GYRO**: standard device-orientation sensor |
-| **No gyroscope (Redmi 10C)** | **VISION**: the camera image measures how you turn ("visual gyro"). The accelerometer keeps up and down correct. |
-| Desktop | **TOUCH**: drag or arrow keys to look, Space to fire, N for nova |
+| Rebalance speeds, spawn distance, fire rate, scoring | `config/constants.ts` |
+| Change meteor colours/HP or add a meteor shape | `config/meteors.ts` (shapes are picked by `weight` + `firstWave`) |
+| Add an upgrade card | `config/upgrades.ts`: add an id, a stat, and an entry with `describe` + `apply`. If it needs the world (spawn something...), add a method to `UpgradeEffects` and implement it in `Game.upgradeEffects`. The card UI picks it up automatically. |
+| Add a new weapon | a class in `game/weapons/` with `update(dt, ctx)`. Create it in the `Game` constructor and call it in `Game.frame`. Damage meteors via `field.damage(meteor, amount, point)`. |
+| Show something new in the HUD | add a field to `HudSnapshot` (`state/gameStore.ts`), fill it in `Game.publishHud`, and read it in a component with `useGameStore(s => s.hud.myField)` |
+| Change the look of a widget | that component's `.css`. Shared colours are in `styles/global.css` (`--accent`, `--gold`...) |
 
-The chip under ⚙ shows the active mode. In VISION mode, `○ low texture` means the camera sees a blank surface. Point it at something with detail and keep the room well lit.
+### Debugging
 
-**Limitation:** this is 3-DoF tracking, which covers rotation only. Meteors stay fixed in the room when you rotate. If you walk around, they don't shift the way real objects would. They spawn 65–80 m away, so small steps barely show. Full 6-DoF (walking around objects) needs ARCore/WebXR, which this phone lacks.
-
-## Running it on your phone (HTTPS is required)
-
-Browsers only allow the camera and motion sensors on HTTPS or `localhost`. Pick one of these:
-
-1. **Easiest: free HTTPS hosting.** Drag the `ar-meteor-storm` folder onto https://app.netlify.com/drop (or push it to GitHub Pages). Then open the URL in Chrome on the phone.
-2. **USB with localhost (no hosting).** On the PC, run `python -m http.server 8080` inside this folder. Turn on USB debugging on the phone and connect it. In desktop Chrome, open `chrome://inspect` → *Port forwarding* → map `8080` → `localhost:8080`. On the phone, open `http://localhost:8080`.
-3. **Same Wi-Fi.** Run `python -m http.server 8080` on the PC. On the phone in Chrome, open `chrome://flags/#unsafely-treat-insecure-origin-as-secure`, add `http://<PC-IP>:8080`, enable it and relaunch. Then open that address.
-
-Tap **START** and allow the camera.
-
-## Gameplay
-
-- **Color = hits left.** Light colors are weak and dark colors are tough: WHITE 1 · YELLOW 2 · GREEN 3 · ORANGE 4 · RED 5 · VIOLET 6 · BLUE 7 · INDIGO 8 · BLACK 9. A meteor changes to the lighter color as you damage it. Darker colors appear in later waves (wave *n* goes up to *n*+1 hits). Darker meteors also score more and hurt more.
-- **Shapes:** Pebble (small, fast) · Rock · Comet (weaves, from wave 2) · Boulder (huge, splits into 3 weaker meteors, from wave 3) · **Swarms** of 3–5 pebbles from one direction (from wave 3)
-- **Upgrade cards:** the thin yellow bar under the score fills toward the next milestone. When it's full, the game pauses and you pick 1 of 3 random cards:
-  💥 Heavy Rounds (+1 damage) · ⚡ Rapid Fire · 🔱 Multishot (more bolts per shot) · 🚀 Velocity · 🗡️ Piercing · 🎯 Auto Missiles (homing, small blast) · 🛸 Wingman Ship (a fighter flies around you and shoots, up to 3) · 🛡️ Shield Boost · 🌀 Nova Charges · ❄️ Gravity Brake (slower meteors). Upgrades you own appear as icons under ⚙.
-- **Controls:** the left FIRE button, or a tap or hold on the left half of the screen, fires the left cannon. The right side fires the right cannon. Use both thumbs for double fire. A single tap fires one shot.
-- **Pace:** meteors are slow (1–3 m/s) and spawn 65–80 m away, so you have about 30 s to spot and identify each one before it reaches you.
-- **Radar** (top-left, 90 m range): the top is the direction you face, and the wedge is your camera view. ▲/▼ means the meteor is above or below you. A hollow dot is out of range. A blinking red dot will hit you in under 5 s. The list below the radar counts meteors by color and shows the nearest threat. Green squares are your wingmen.
-- **Off-screen arrows** on the screen edge point to meteors behind you.
-- **Target panel:** aim at a meteor to see its type, HP, distance and time to impact. Aim assist leads moving targets.
-- Quick kills build a combo multiplier (up to x5). Clearing a wave gives +1 NOVA and +30 shield.
-
-## Settings (⚙)
-
-- **Meteors come from (left / right):** 360° all around · 180° front half · 120° · 90° in front (default).
-- **Meteors come from (up / down):** Full (includes overhead) · 120° · 90° · 60° eye level (default). Anything below Full keeps meteors from appearing above your head.
-- "Front" is the direction you face when the first meteor spawns. Re-aim it with **SET "FRONT" = WHERE I LOOK NOW**. When the spawn area is limited, the radar shows it as an amber arc on its rim.
-
-- **Camera FOV:** matters mostly in GYRO mode. If meteors slide faster than the room when you turn, raise it. If slower, lower it. VISION mode stays consistent at any FOV.
-- **Tracking:** force a mode. **Reset tracking:** re-level the vision tracker.
-- **Aim assist / labels / sound** toggles.
+In dev builds the game is exposed as `window.__game`. For example, `__game.debug.waves.startWave(8)` jumps to wave 8, and `__game.debug.upgrades.extraBolts = 3` gives multishot. See `Game.debug` for the full list.

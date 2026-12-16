@@ -1,0 +1,19 @@
+.progress {
+  height: 8px;
+  margin-top: 5px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.progress__fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent-strong), var(--accent));
+  transition: width 0.2s;
+}
+
+.progress--danger .progress__fill { background: linear-gradient(90deg, #ff2d4a, #ff8a5a); }
+.progress--hp .progress__fill { background: linear-gradient(90deg, #ff5a3a, var(--gold)); }
+
+.progress--xp { height: 4px; margin-top: 3px; }
+.progress--xp .progress__fill { background: linear-gradient(90deg, var(--gold), #ff8a2a); }

@@ -1,0 +1,12 @@
+.radar {
+  position: fixed;
+  left: 10px;
+  top: calc(66px + env(safe-area-inset-top));
+  display: flex;
+  flex-direction: column;
+  pointer-events: none;
+}
+
+.radar__canvas {
+  display: block;
+}
