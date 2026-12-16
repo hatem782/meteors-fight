@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { DEG, GAME } from '../../config/constants';
-import { MAX_TIER, METEOR_TYPES, TIERS, type MeteorType, type MeteorTypeId } from '../../config/meteors';
+import { endlessPressure, wavePlan, type WavePlan } from '../../config/levels';
+import { MAX_TIER, METEOR_TYPES, type MeteorType, type MeteorTypeId } from '../../config/meteors';
 import type { Settings } from '../../state/settingsStore';
 import { clamp, directionFrom, rand, weightedPick } from '../../utils/math';
 import type { Meteor } from './Meteor';
@@ -31,6 +32,7 @@ export class WaveDirector {
   private spawnTimer = 0;
   private interval = 2;
   private clearTimer = -1;
+  private plan: WavePlan = wavePlan(0, 1);
 
   constructor(
     private readonly field: MeteorField,
@@ -42,7 +44,7 @@ export class WaveDirector {
 
   /** Wave-based speed-up (1.0 at wave 1, +5% per wave). */
   get waveSpeedMul() {
-    return 1 + (this.wave - 1) * 0.05;
+    return this.plan.speedMul;
   }
 
   reset() {
@@ -54,30 +56,26 @@ export class WaveDirector {
 
   startWave(n: number) {
     this.wave = n;
-    this.toSpawn = 6 + n * 4;
-    this.interval = Math.max(0.9, 3 - n * 0.2);
+    this.plan = wavePlan(endlessPressure(n), n);
+    this.toSpawn = this.plan.count;
+    this.interval = this.plan.interval;
     this.spawnTimer = 1.5;
     this.clearTimer = -1;
-    const top = TIERS[Math.min(MAX_TIER, n + 1) - 1];
-    const intro: Record<number, string> = {
-      2: 'New: COMETS weave side to side',
-      3: 'New: BOULDERS split apart · SWARMS incoming',
-    };
-    this.events.onWaveStart(n, intro[n] ?? `Toughest colour now: ${top.name} (${top.level} hits)`);
+    this.events.onWaveStart(n, this.plan.intro);
   }
 
   update(dt: number) {
     if (this.toSpawn > 0) {
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 0) {
-        if (this.wave >= GAME.swarmFromWave && Math.random() < GAME.swarmChance) {
+        if (Math.random() < this.plan.swarmChance) {
           this.spawnSwarm();
           this.toSpawn -= 3;
         } else {
           this.spawnRandom();
           this.toSpawn--;
         }
-        if (this.wave >= 5 && this.toSpawn > 0 && Math.random() < 0.3) {
+        if (this.toSpawn > 0 && Math.random() < this.plan.doubleChance) {
           this.spawnRandom();
           this.toSpawn--;
         }
@@ -101,9 +99,11 @@ export class WaveDirector {
   /** When a splitting meteor dies: 3 weaker children flying at the player. */
   spawnSplitChildren(parent: Meteor) {
     const childTier = Math.max(1, Math.floor(parent.maxHp / 2));
-    for (let i = 0; i < 3; i++) {
+    const split = parent.type.split;
+    if (!split) return;
+    for (let i = 0; i < split.count; i++) {
       const pos = parent.position.clone().add(tmp.randomDirection().multiplyScalar(parent.radius));
-      const type = METEOR_TYPES[Math.random() < 0.5 ? 'pebble' : 'rock'];
+      const type = METEOR_TYPES[split.childType];
       const vel = this.aimAtPlayer(pos, rand(1.5, 2.4) * this.speedMul(), 0.25);
       this.field.spawn({ type, tier: childTier, position: pos, velocity: vel });
     }
@@ -127,7 +127,8 @@ export class WaveDirector {
     const type = METEOR_TYPES.pebble;
     const tier = this.pickTier(type);
     const speed = rand(2.2, 2.8) * this.speedMul();
-    const count = 3 + Math.floor(Math.random() * 3);
+    const [lo, hi] = this.plan.swarmSize;
+    const count = lo + Math.floor(Math.random() * (hi - lo + 1));
     for (let i = 0; i < count; i++) {
       const position = center.clone().add(tmp.randomDirection().multiplyScalar(rand(1.5, 4)));
       this.field.spawn({ type, tier, position, velocity: this.aimAtPlayer(position, speed) });
@@ -151,15 +152,13 @@ export class WaveDirector {
   }
 
   private pickType(): MeteorType {
-    const entries = Object.values(METEOR_TYPES)
-      .filter(t => this.wave >= t.firstWave)
-      .map(t => [t.id, t.weight] as const);
+    const entries = (Object.entries(this.plan.types) as [MeteorTypeId, number][]).map(([id, w]) => [id, w] as const);
     return METEOR_TYPES[weightedPick<MeteorTypeId>(entries)];
   }
 
   /** Wave n allows colours up to n+1 hits; lower tiers are more common. */
   private pickTier(type: MeteorType): number {
-    const maxTier = Math.min(MAX_TIER, this.wave + 1);
-    return clamp(1 + Math.floor(Math.pow(Math.random(), 1.35) * maxTier) + type.tierBias, 1, MAX_TIER);
+    const { minTier, maxTier } = this.plan;
+    return clamp(minTier + Math.floor(Math.pow(Math.random(), 1.35) * (maxTier - minTier + 1)) + type.tierBias, 1, MAX_TIER);
   }
 }

@@ -2,9 +2,12 @@
 
 Branch: `react-vite` (nothing from this round is committed yet).
 
-**Current state: the app does NOT compile right now.** The config, state and model layers are
-rewritten, but the engine and UI still use the old APIs. Finish the "To do" list below,
-or stash these changes to get back to the last working version (commit `47d1de3`).
+**Current state: stable and playable.** It compiles, builds, and passes a headless test:
+meteors use the Unity rock models, and waves follow the new `wavePlan` difficulty curve (endless style, no boss yet).
+The current guns, missiles and wingmen read `RunStats`. Credits are saved to the profile at game over,
+but there is no shop UI to spend them yet.
+Cards for features not built yet are hidden through `PENDING_CARDS` in `config/upgrades.ts`.
+Remove an id from that set once its feature exists. `combat/Target.ts` is temporarily `Target = Meteor`.
 
 ## The request
 
@@ -112,5 +115,5 @@ or stash these changes to get back to the last working version (commit `47d1de3`
     - Update the README (asset pipeline, new folders, how to add a weapon, boss or level).
     - Commit on `react-vite`. Ask before pushing (see the licence check above).
 
-Type errors right now: `Game.ts`, `MeteorField.ts`, `WaveDirector.ts`, `Cannons.ts`, `MissileLauncher.ts`,
+Was broken before the stabilising pass (now fixed with minimal adapters): `Game.ts`, `MeteorField.ts`, `WaveDirector.ts`, `Cannons.ts`, `MissileLauncher.ts`,
 `WingmanSquadron.ts`, `PlayerShip.ts`, `TopBar.tsx`, and `combat/Target.ts` (it waits for the boss files).

@@ -1,5 +1,5 @@
 import { GAME } from '../../config/constants';
-import type { UpgradeStats } from '../../config/upgrades';
+import type { RunStats as UpgradeStats } from '../../config/upgrades';
 
 /** The player's shield and NOVA charges. */
 export class PlayerShip {

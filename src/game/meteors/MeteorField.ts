@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Sfx } from '../audio/Sfx';
 import { explode, sparks } from '../effects/explosions';
 import type { Particles } from '../engine/Particles';
+import { getSettings } from '../../state/settingsStore';
 import { Meteor, type MeteorSpawn } from './Meteor';
 
 export interface MeteorFieldEvents {
@@ -30,7 +31,7 @@ export class MeteorField {
   }
 
   spawn(spawn: MeteorSpawn): Meteor {
-    const meteor = new Meteor(spawn);
+    const meteor = new Meteor(spawn, getSettings().models);
     this.scene.add(meteor.group);
     this.meteors.push(meteor);
     return meteor;
@@ -39,7 +40,7 @@ export class MeteorField {
   /** Applies damage at a point; destroys the meteor when it runs out of hits. */
   damage(meteor: Meteor, amount: number, at: THREE.Vector3) {
     if (meteor.dead) return;
-    meteor.hp -= amount;
+    meteor.hp -= amount * (1 - meteor.type.armor);
     meteor.flashHit();
     sparks(this.particles, at, meteor.tier.glowColor);
     if (meteor.hp <= 0) {

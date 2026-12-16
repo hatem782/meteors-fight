@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { UpgradeStats } from '../../config/upgrades';
+import type { RunStats as UpgradeStats } from '../../config/upgrades';
 import { damp, rand } from '../../utils/math';
 import type { Sfx } from '../audio/Sfx';
 import { createGlowSprite } from '../engine/assets';
@@ -63,7 +63,7 @@ export class MissileLauncher {
   }
 
   update(dt: number, ctx: MissileContext) {
-    const level = ctx.stats.missileLevel;
+    const level = ctx.stats.autoRocketLevel;
     if (ctx.active && level > 0 && ctx.field.alive.length) {
       this.salvoTimer -= dt;
       if (this.salvoTimer <= 0) {
@@ -113,7 +113,7 @@ export class MissileLauncher {
   }
 
   private detonate(m: Missile, ctx: MissileContext) {
-    const level = ctx.stats.missileLevel;
+    const level = ctx.stats.autoRocketLevel;
     const at = m.group.position.clone();
     explode(this.particles, at, 0.6, SMOKE);
     this.sfx.explosion(0.5, at);

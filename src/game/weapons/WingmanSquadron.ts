@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { DEG, GAME } from '../../config/constants';
-import type { UpgradeStats } from '../../config/upgrades';
+import { DEG } from '../../config/constants';
+import type { RunStats as UpgradeStats } from '../../config/upgrades';
 import { damp } from '../../utils/math';
 import type { Sfx } from '../audio/Sfx';
 import { createGlowSprite } from '../engine/assets';
@@ -84,10 +84,10 @@ export class WingmanSquadron {
 
       ship.cooldown -= dt;
       if (ctx.active && ship.target && ship.cooldown <= 0) {
-        ship.cooldown = GAME.wingmanFireInterval / Math.sqrt(ctx.stats.fireRateMul);
-        const speed = GAME.boltSpeed * 0.8 * ctx.stats.boltSpeedMul;
+        ship.cooldown = 0.55 / Math.sqrt(ctx.stats.fireRateMul);
+        const speed = 85 * 0.8 * ctx.stats.projectileSpeedMul;
         leadPoint(ship.target, pos, speed, aim);
-        const damage = 1 + Math.floor((ctx.stats.boltDamage - 1) / 2);
+        const damage = Math.max(1, ctx.stats.damageMul * 0.6);
         ctx.bolts.fire(pos, dir.subVectors(aim, pos).normalize(), 'wingman', damage, 0, speed);
         this.sfx.wingmanShot(pos);
       }

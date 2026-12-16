@@ -1,6 +1,4 @@
 import type * as THREE from 'three';
-import type { BossPart } from '../boss/BossPart';
-import type { BossProjectile } from '../boss/BossProjectiles';
 import type { Meteor } from '../meteors/Meteor';
 
 /**
@@ -24,7 +22,8 @@ export interface TargetBase {
   readonly vulnerable: boolean;
 }
 
-export type Target = Meteor | BossPart | BossProjectile;
+// TODO: add BossPart | BossProjectile when the boss is built (docs/PROGRESS.md)
+export type Target = Meteor;
 
 let nextId = 1;
 /** Unique id shared by every target type (used e.g. by piercing bolts to hit each target once). */

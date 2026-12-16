@@ -7,7 +7,7 @@ export function TopBar() {
   const score = useGameStore(s => s.hud.score);
   const combo = useGameStore(s => s.hud.combo);
   const progress = useGameStore(s => s.hud.upgradeProgress);
-  const wave = useGameStore(s => s.hud.wave);
+  const stage = useGameStore(s => s.hud.stageLabel);
   const shield = useGameStore(s => s.hud.shield);
   const maxShield = useGameStore(s => s.hud.maxShield);
 
@@ -20,8 +20,8 @@ export function TopBar() {
         <ProgressBar value={progress} variant="xp" title="Progress to the next upgrade card" />
       </div>
       <div className="top-bar__stat panel">
-        <span className="label">WAVE</span>
-        <b>{wave || '-'}</b>
+        <span className="label">STAGE</span>
+        <b>{stage || '-'}</b>
       </div>
       <div className="top-bar__shield panel">
         <span className="label">SHIELD {Math.round(shield)}/{maxShield}</span>

@@ -203,6 +203,9 @@ export const UPGRADE_CARDS: readonly UpgradeCard[] = [
   },
 ];
 
+/** Cards whose feature isn't built yet (see docs/PROGRESS.md). They are never offered. */
+export const PENDING_CARDS: ReadonlySet<UpgradeId> = new Set<UpgradeId>(['crit', 'explosive', 'cryo', 'chain', 'healer', 'laserShip', 'rocketShip', 'rocketRack']);
+
 export const RARITY_WEIGHT: Record<Rarity, number> = { common: 10, rare: 4, epic: 1.5 };
 
 export const getUpgradeCard = (id: UpgradeId): UpgradeCard => {
@@ -213,7 +216,7 @@ export const getUpgradeCard = (id: UpgradeId): UpgradeCard => {
 
 /** Random distinct cards the player hasn't maxed out yet, weighted by rarity (and luck). */
 export function drawUpgradeCards(stats: RunStats, count = 3): UpgradeId[] {
-  const pool = UPGRADE_CARDS.filter(c => (stats.levels[c.id] ?? 0) < c.maxLevel)
+  const pool = UPGRADE_CARDS.filter(c => !PENDING_CARDS.has(c.id) && (stats.levels[c.id] ?? 0) < c.maxLevel)
     .map(c => ({ id: c.id, weight: RARITY_WEIGHT[c.rarity] * (c.rarity === 'common' ? 1 : 1 + stats.cardLuck) }));
   const picked: UpgradeId[] = [];
   while (picked.length < count && pool.length) {

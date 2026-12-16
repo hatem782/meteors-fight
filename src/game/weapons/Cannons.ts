@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { DEG, GAME } from '../../config/constants';
-import type { UpgradeStats } from '../../config/upgrades';
+import { DEG } from '../../config/constants';
+import type { RunStats as UpgradeStats } from '../../config/upgrades';
+import { WEAPONS } from '../../config/weapons';
 import type { Sfx } from '../audio/Sfx';
 import { createGlowSprite } from '../engine/assets';
 import type { GunSide, GunTriggers } from '../input/GunTriggers';
@@ -63,7 +64,7 @@ export class Cannons {
       const gun = i as GunSide;
       cannon.cooldown -= dt;
       if (ctx.canFire && ctx.triggers.wantsToFire(gun) && cannon.cooldown <= 0) {
-        cannon.cooldown = 1 / (GAME.gunFireRate * ctx.stats.fireRateMul);
+        cannon.cooldown = 1 / (WEAPONS.blaster.fireRate * ctx.stats.fireRateMul);
         ctx.triggers.consumeTap(gun);
         this.fire(gun, ctx);
       }
@@ -80,7 +81,7 @@ export class Cannons {
 
   private fire(gun: GunSide, ctx: CannonFireContext) {
     const cannon = this.cannons[gun];
-    const speed = GAME.boltSpeed * ctx.stats.boltSpeedMul;
+    const speed = WEAPONS.blaster.speed * ctx.stats.projectileSpeedMul;
     cannon.muzzle.getWorldPosition(muzzleWorld);
 
     // aim where the crosshair points (30 m ahead), or lead the locked target
@@ -90,10 +91,10 @@ export class Cannons {
 
     // multishot: fan the bolts out horizontally (around the camera's up axis)
     cameraUp.set(0, 1, 0).applyQuaternion(this.camera.quaternion);
-    const count = 1 + ctx.stats.extraBolts;
+    const count = 1 + ctx.stats.extraProjectiles;
     for (let k = 0; k < count; k++) {
-      shotDir.copy(aimDir).applyAxisAngle(cameraUp, (k - (count - 1) / 2) * GAME.multishotSpread);
-      ctx.bolts.fire(muzzleWorld, shotDir, 'player', ctx.stats.boltDamage, ctx.stats.pierce, speed);
+      shotDir.copy(aimDir).applyAxisAngle(cameraUp, (k - (count - 1) / 2) * 2.2 * DEG);
+      ctx.bolts.fire(muzzleWorld, shotDir, 'player', WEAPONS.blaster.damage * ctx.stats.damageMul, ctx.stats.pierce, speed);
     }
     cannon.recoil = 1;
     cannon.flashTime = 0.05;

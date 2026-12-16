@@ -1,11 +1,13 @@
 import { DEG, GAME } from '../config/constants';
 import { MAX_TIER, TIERS, swatchColor } from '../config/meteors';
-import { createUpgradeStats, drawUpgradeCards, getUpgradeCard, type UpgradeEffects, type UpgradeId, type UpgradeStats } from '../config/upgrades';
+import { createRunStats as createUpgradeStats, drawUpgradeCards, getUpgradeCard, type RunStats as UpgradeStats, type UpgradeEffects, type UpgradeId } from '../config/upgrades';
+import { useProfile } from '../state/profileStore';
 import { INITIAL_HUD, useGameStore, type HudSnapshot, type LegendRow, type Phase } from '../state/gameStore';
 import { getSettings, useSettings } from '../state/settingsStore';
 import { headingOf } from '../utils/math';
 import { Sfx } from './audio/Sfx';
 import { requestMotionPermission, startCameraFeed, stopCameraFeed } from './engine/cameraFeed';
+import { models } from './engine/ModelLibrary';
 import { Particles } from './engine/Particles';
 import { Stage } from './engine/Stage';
 import { HudOverlay } from './hud/HudOverlay';
@@ -109,6 +111,8 @@ export class Game {
     this.nova = new Nova(this.stage.scene);
     this.hud = new HudOverlay(els.hudCanvas, this.stage);
 
+    // Unity models load in the background; meteors fall back to procedural rocks until then
+    void models.load().then(() => useGameStore.setState({ loadingModels: false }));
     this.attachListeners();
     this.resize();
     this.rafId = requestAnimationFrame(this.frame);
@@ -150,7 +154,7 @@ export class Game {
       this.offerCards();
     } else {
       this.setPhase('playing');
-      if (id !== 'wingman') this.showBanner(`${card.icon} ${card.name.toUpperCase()}`, 'Upgrade installed');
+      if (id !== 'fighter') this.showBanner(`${card.icon} ${card.name.toUpperCase()}`, 'Upgrade installed');
     }
     this.publishHud();
   }
@@ -237,9 +241,14 @@ export class Game {
     this.field.clear();
     const best = Math.max(this.progression.score, Number(localStorage.getItem(BEST_SCORE_KEY) ?? 0));
     localStorage.setItem(BEST_SCORE_KEY, String(best));
+    const credits = Math.floor(this.progression.score * GAME.creditsPerPoint * this.upgrades.creditMul);
+    useProfile.getState().recordRun({ mode: 'endless', levelId: 0, victory: false, score: this.progression.score, stars: 0, credits, kills: this.progression.kills, bosses: 0 });
     useGameStore.setState({
       phase: 'over',
-      result: { score: this.progression.score, wave: this.waves.wave, kills: this.progression.kills, upgrades: this.progression.cardsTaken, best },
+      result: {
+        request: { mode: 'endless' }, victory: false, score: this.progression.score, wave: this.waves.wave,
+        kills: this.progression.kills, upgrades: this.progression.cardsTaken, credits, stars: 0, best, unlocked: null,
+      },
     });
   }
 
@@ -251,11 +260,13 @@ export class Game {
 
   /** Side-effects of upgrade cards (see config/upgrades.ts). */
   private readonly upgradeEffects: UpgradeEffects = {
-    addWingman: () => {
+    addEscort: role => {
+      if (role !== 'fighter') return; // other escort roles: see docs/PROGRESS.md
       this.wingmen.add();
       this.showBanner('WINGMAN JOINED', 'A fighter ship is flying with you');
     },
-    repairShield: () => { this.ship.shield = this.upgrades.maxShield; },
+    repairShield: amount => this.ship.heal(amount, this.upgrades),
+    refillRockets: () => {},
     addNovas: count => { this.ship.novas += count; },
     slowExistingMeteors: factor => this.field.scaleAllSpeeds(factor),
   };
@@ -270,7 +281,7 @@ export class Game {
     const points = this.progression.registerKill(meteor, this.time);
     const combo = this.progression.combo;
     this.hud.addPopup(meteor.position, `+${points}${combo > 1 ? ' x' + combo : ''}`, TIERS[meteor.maxHp - 1].css);
-    if (meteor.type.splits) this.waves.spawnSplitChildren(meteor);
+    if (meteor.type.split) this.waves.spawnSplitChildren(meteor);
   }
 
   private onMeteorImpact(meteor: Meteor) {
@@ -285,7 +296,7 @@ export class Game {
   }
 
   private showBanner(title: string, subtitle = '') {
-    useGameStore.setState({ banner: { id: ++this.bannerSeq, title, subtitle } });
+    useGameStore.setState({ banner: { id: ++this.bannerSeq, title, subtitle, tone: 'info' } });
   }
 
   // =========================================================================
@@ -381,7 +392,11 @@ export class Game {
     const hud: HudSnapshot = {
       score: this.progression.score,
       combo: this.progression.combo,
-      wave: this.waves.wave,
+      stageLabel: `WAVE ${this.waves.wave}`,
+      rockets: { ammo: 0, max: 0, reload: 0 },
+      credits: Math.floor(this.progression.score * GAME.creditsPerPoint * this.upgrades.creditMul),
+      boss: null,
+      fps: 0,
       shield: this.ship.shield,
       maxShield: this.upgrades.maxShield,
       novas: this.ship.novas,
@@ -399,6 +414,7 @@ export class Game {
         maxHp: target.maxHp,
         distance: target.position.length(),
         eta: target.eta,
+        shielded: false,
       },
       tracking: { mode: this.orientation.mode, lowTexture: this.orientation.mode === 'vision' && this.orientation.vision.quality <= 0.5 },
       perks: (Object.entries(this.upgrades.levels) as [UpgradeId, number][]).map(([id, level]) => ({ id, level })),
@@ -471,7 +487,7 @@ export class Game {
     return {
       field: this.field, waves: this.waves, upgrades: this.upgrades, progression: this.progression, ship: this.ship,
       bolts: this.bolts, missiles: this.missiles, wingmen: this.wingmen, orientation: this.orientation,
-      addWingman: () => this.upgradeEffects.addWingman(),
+      addWingman: () => this.upgradeEffects.addEscort('fighter'),
     };
   }
 }
