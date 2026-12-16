@@ -1,11 +1,14 @@
+import { BOSSES } from '../config/bosses';
 import { DEG, GAME } from '../config/constants';
+import { ENDLESS_BOSSES, ENDLESS_BOSS_EVERY } from '../config/levels';
 import { MAX_TIER, TIERS, swatchColor } from '../config/meteors';
 import { createRunStats as createUpgradeStats, drawUpgradeCards, getUpgradeCard, type RunStats as UpgradeStats, type UpgradeEffects, type UpgradeId } from '../config/upgrades';
 import { useProfile } from '../state/profileStore';
 import { INITIAL_HUD, useGameStore, type HudSnapshot, type LegendRow, type Phase } from '../state/gameStore';
 import { getSettings, useSettings } from '../state/settingsStore';
-import { headingOf } from '../utils/math';
+import { directionFrom, headingOf } from '../utils/math';
 import { Sfx } from './audio/Sfx';
+import { Battlefield } from './combat/Battlefield';
 import { requestMotionPermission, startCameraFeed, stopCameraFeed } from './engine/cameraFeed';
 import { models } from './engine/ModelLibrary';
 import { Particles } from './engine/Particles';
@@ -54,6 +57,7 @@ export class Game {
   private readonly particles: Particles;
   private readonly orientation: OrientationController;
   private readonly field: MeteorField;
+  private readonly battlefield: Battlefield;
   private readonly waves: WaveDirector;
   private readonly progression = new Progression();
   private readonly ship = new PlayerShip();
@@ -71,6 +75,7 @@ export class Game {
   private cameraActive = false;
   private time = 0;
   private warningCooldown = 0;
+  private pendingBossTimer = 0;
   private publishTimer = 0;
   private bannerSeq = 0;
   private rafId = 0;
@@ -87,6 +92,32 @@ export class Game {
     this.field = new MeteorField(this.stage.scene, this.particles, this.sfx, {
       onDestroyed: (m, byPlayer) => this.onMeteorDestroyed(m, byPlayer),
       onImpact: m => this.onMeteorImpact(m),
+      onSplit: m => this.waves.spawnSplitChildren(m),
+    }, () => this.upgrades);
+    this.battlefield = new Battlefield(this.field, this.stage.scene, this.particles, this.sfx, () => this.upgrades, {
+      onBossSpawned: boss => {
+        this.showBanner(boss.def.name, boss.def.subtitle, 'danger');
+        this.sfx.warning(true);
+        navigator.vibrate?.([100, 60, 100, 60, 160]);
+      },
+      onBossDefeated: boss => {
+        this.progression.score += boss.def.reward;
+        this.hud.addPopup(boss.position, `+${boss.def.reward}`, '#ffd86a');
+        this.showBanner('BOSS DESTROYED', boss.def.name, 'success');
+        this.sfx.fanfare();
+        this.waves.setPaused(false);
+        this.waves.startWave(this.waves.wave + 1);
+      },
+      onBossPhase: phase => this.showBanner(`BOSS ${phase.toUpperCase()}`, 'New boss phase', 'danger'),
+      onProjectileImpact: orb => this.takeHit(orb.damage),
+      onRam: damage => {
+        this.takeHit(damage);
+        this.orientation.addShake(1);
+      },
+      onMinions: count => {
+        const boss = this.battlefield.boss;
+        if (boss) this.waves.spawnMinions(count, boss.position);
+      },
     });
     this.waves = new WaveDirector(
       this.field,
@@ -95,11 +126,18 @@ export class Game {
       () => this.upgrades.meteorSpeedMul,
       {
         onWaveStart: (wave, subtitle) => { this.showBanner(`WAVE ${wave}`, subtitle); this.sfx.fanfare(); },
-        onWaveCleared: () => {
+        onWaveCleared: wave => {
           this.ship.novas++;
           this.ship.heal(30, this.upgrades);
           this.showBanner('WAVE CLEAR', '+1 NOVA · shields +30');
           this.sfx.fanfare();
+          // endless mode: a boss after every 5th wave
+          if (wave > 0 && wave % ENDLESS_BOSS_EVERY === 0) {
+            this.waves.setPaused(true);
+            this.pendingBossTimer = GAME.bossWarning;
+            this.showBanner('BOSS INCOMING', 'Brace for impact', 'danger');
+            this.sfx.warning(true);
+          }
         },
       },
     );
@@ -222,7 +260,7 @@ export class Game {
   }
 
   private newRun() {
-    this.field.clear();
+    this.battlefield.clear();
     this.wingmen.clear();
     this.missiles.reset();
     this.hud.clearPopups();
@@ -230,6 +268,7 @@ export class Game {
     this.progression.reset();
     this.ship.reset();
     this.waves.reset();
+    this.pendingBossTimer = 0;
     this.time = 0;
     useGameStore.setState({ phase: 'playing', result: null, cardChoices: [], hud: INITIAL_HUD });
     this.waves.startWave(1);
@@ -238,7 +277,7 @@ export class Game {
 
   private gameOver() {
     this.triggers.releaseAll();
-    this.field.clear();
+    this.battlefield.clear();
     const best = Math.max(this.progression.score, Number(localStorage.getItem(BEST_SCORE_KEY) ?? 0));
     localStorage.setItem(BEST_SCORE_KEY, String(best));
     const credits = Math.floor(this.progression.score * GAME.creditsPerPoint * this.upgrades.creditMul);
@@ -268,7 +307,7 @@ export class Game {
     repairShield: amount => this.ship.heal(amount, this.upgrades),
     refillRockets: () => {},
     addNovas: count => { this.ship.novas += count; },
-    slowExistingMeteors: factor => this.field.scaleAllSpeeds(factor),
+    slowExistingMeteors: factor => this.battlefield.scaleAllSpeeds(factor),
   };
 
   // =========================================================================
@@ -281,12 +320,15 @@ export class Game {
     const points = this.progression.registerKill(meteor, this.time);
     const combo = this.progression.combo;
     this.hud.addPopup(meteor.position, `+${points}${combo > 1 ? ' x' + combo : ''}`, TIERS[meteor.maxHp - 1].css);
-    if (meteor.type.split) this.waves.spawnSplitChildren(meteor);
   }
 
   private onMeteorImpact(meteor: Meteor) {
     if (meteor === this.aimTarget) this.aimTarget = null;
-    const damage = meteor.type.impactDamage + meteor.tier.level * 2;
+    this.takeHit(meteor.type.impactDamage + meteor.tier.level * 2);
+  }
+
+  /** Shared hit handling for meteors, boss orbs and boss rams. */
+  private takeHit(damage: number) {
     const destroyed = this.ship.takeHit(damage, this.time);
     this.orientation.addShake(1);
     this.sfx.shieldHit();
@@ -295,8 +337,18 @@ export class Game {
     if (destroyed) this.gameOver();
   }
 
-  private showBanner(title: string, subtitle = '') {
-    useGameStore.setState({ banner: { id: ++this.bannerSeq, title, subtitle, tone: 'info' } });
+  private showBanner(title: string, subtitle = '', tone: 'info' | 'danger' | 'success' = 'info') {
+    useGameStore.setState({ banner: { id: ++this.bannerSeq, title, subtitle, tone } });
+  }
+
+  /** Spawns the next endless boss in front of the player. */
+  private spawnBoss() {
+    const wave = this.waves.wave;
+    const index = Math.floor(wave / ENDLESS_BOSS_EVERY) - 1;
+    const id = ENDLESS_BOSSES[index % ENDLESS_BOSSES.length];
+    const heading = this.waves.frontHeading ?? headingOf(this.stage.camera.quaternion);
+    const position = directionFrom(heading, 0).multiplyScalar(BOSSES[id].distance);
+    this.battlefield.spawnBoss(id, 1 + Math.max(0, index) * 0.25, position);
   }
 
   // =========================================================================
@@ -317,7 +369,11 @@ export class Game {
     if (playing) {
       this.time += dt;
       this.waves.update(dt);
-      this.field.update(dt, this.time);
+      if (this.pendingBossTimer > 0) {
+        this.pendingBossTimer -= dt;
+        if (this.pendingBossTimer <= 0) this.spawnBoss();
+      }
+      this.battlefield.update(dt, this.time);
       this.progression.update(this.time);
       this.ship.update(dt, this.time, this.upgrades);
       this.nova.update(dt, this.field);
@@ -361,7 +417,7 @@ export class Game {
   /** Beeps faster as the nearest meteor gets closer. */
   private playWarnings(dt: number) {
     this.warningCooldown -= dt;
-    const eta = this.field.soonestImpact();
+    const eta = this.battlefield.soonestImpact();
     if (eta < GAME.dangerEta && this.warningCooldown <= 0) {
       const urgent = eta < 2;
       this.sfx.warning(urgent);
@@ -388,6 +444,7 @@ export class Game {
     }
     const nearest = this.field.mostUrgent();
     const target = this.aimTarget;
+    const boss = this.battlefield.boss && !this.battlefield.boss.dead ? this.battlefield.boss : null;
 
     const hud: HudSnapshot = {
       score: this.progression.score,
@@ -395,7 +452,13 @@ export class Game {
       stageLabel: `WAVE ${this.waves.wave}`,
       rockets: { ammo: 0, max: 0, reload: 0 },
       credits: Math.floor(this.progression.score * GAME.creditsPerPoint * this.upgrades.creditMul),
-      boss: null,
+      boss: boss && {
+        name: boss.def.name,
+        phase: boss.phaseLabel,
+        hp: Math.max(0, Math.ceil(boss.hp)),
+        maxHp: boss.maxHp,
+        color: boss.core.hudColor,
+      },
       fps: 0,
       shield: this.ship.shield,
       maxShield: this.upgrades.maxShield,
@@ -485,8 +548,9 @@ export class Game {
   /** Dev/test helpers (exposed as window.__game in development builds). */
   get debug() {
     return {
-      field: this.field, waves: this.waves, upgrades: this.upgrades, progression: this.progression, ship: this.ship,
-      bolts: this.bolts, missiles: this.missiles, wingmen: this.wingmen, orientation: this.orientation,
+      field: this.field, battlefield: this.battlefield, waves: this.waves, upgrades: this.upgrades,
+      progression: this.progression, ship: this.ship, bolts: this.bolts, missiles: this.missiles,
+      wingmen: this.wingmen, orientation: this.orientation, spawnBoss: () => this.spawnBoss(),
       addWingman: () => this.upgradeEffects.addEscort('fighter'),
     };
   }

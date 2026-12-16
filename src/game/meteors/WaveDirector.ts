@@ -32,6 +32,7 @@ export class WaveDirector {
   private spawnTimer = 0;
   private interval = 2;
   private clearTimer = -1;
+  private paused = false;
   private plan: WavePlan = wavePlan(0, 1);
 
   constructor(
@@ -52,6 +53,7 @@ export class WaveDirector {
     this.toSpawn = 0;
     this.clearTimer = -1;
     this.frontHeading = null;
+    this.paused = false;
   }
 
   startWave(n: number) {
@@ -64,7 +66,28 @@ export class WaveDirector {
     this.events.onWaveStart(n, this.plan.intro);
   }
 
+  /** Hold meteor spawning while a boss is fighting (the wave resumes afterwards). */
+  setPaused(paused: boolean) {
+    this.paused = paused;
+    if (paused) {
+      this.toSpawn = 0;
+      this.clearTimer = -1;
+    }
+  }
+
+  /** Minions launched by the Hive Mother / Void Titan from the boss core. */
+  spawnMinions(count: number, from: THREE.Vector3) {
+    const type = METEOR_TYPES.pebble;
+    const tier = clamp(this.plan.minTier + 1, 1, MAX_TIER);
+    for (let i = 0; i < count; i++) {
+      const position = from.clone().add(tmp.randomDirection().multiplyScalar(rand(1, 3)));
+      const velocity = this.aimAtPlayer(position, rand(2.4, 3.4) * this.speedMul(), 0.35);
+      this.field.spawn({ type, tier, position, velocity });
+    }
+  }
+
   update(dt: number) {
+    if (this.paused) return;
     if (this.toSpawn > 0) {
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 0) {

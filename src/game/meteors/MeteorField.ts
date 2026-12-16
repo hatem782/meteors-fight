@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import { createRunStats, type RunStats } from '../../config/upgrades';
 import type { Sfx } from '../audio/Sfx';
+import { rollDamage } from '../combat/hitEffects';
 import { explode, sparks } from '../effects/explosions';
 import type { Particles } from '../engine/Particles';
 import { getSettings } from '../../state/settingsStore';
@@ -10,6 +12,10 @@ export interface MeteorFieldEvents {
   onDestroyed(meteor: Meteor, byPlayer: boolean): void;
   /** a meteor reached the player */
   onImpact(meteor: Meteor): void;
+  /** landed damage, after crits and armour (used by Battlefield for splash/chain/cryo) */
+  onHit?(meteor: Meteor, at: THREE.Vector3, amount: number, crit: boolean): void;
+  /** a splitting meteor died and should spawn its children */
+  onSplit?(meteor: Meteor): void;
 }
 
 /**
@@ -23,32 +29,36 @@ export class MeteorField {
     private readonly scene: THREE.Scene,
     private readonly particles: Particles,
     private readonly sfx: Sfx,
-    private readonly events: MeteorFieldEvents,
+    readonly events: MeteorFieldEvents,
+    private readonly stats: () => RunStats = createRunStats,
   ) {}
 
   get alive(): readonly Meteor[] {
     return this.meteors;
   }
 
-  spawn(spawn: MeteorSpawn): Meteor {
-    const meteor = new Meteor(spawn, getSettings().models);
+  spawn(spawn: MeteorSpawn, useModels = getSettings().models): Meteor {
+    const meteor = new Meteor(spawn, useModels);
     this.scene.add(meteor.group);
     this.meteors.push(meteor);
     return meteor;
   }
 
-  /** Applies damage at a point; destroys the meteor when it runs out of hits. */
+  /** Applies damage at a point; crits ignore armour, the rest is reduced by it. */
   damage(meteor: Meteor, amount: number, at: THREE.Vector3) {
     if (meteor.dead) return;
-    meteor.hp -= amount * (1 - meteor.type.armor);
+    const { amount: rolled, crit } = rollDamage(amount, this.stats());
+    const dealt = rolled * (crit ? 1 : 1 - meteor.type.armor);
+    meteor.hp -= dealt;
     meteor.flashHit();
-    sparks(this.particles, at, meteor.tier.glowColor);
+    sparks(this.particles, at, meteor.tier.glowColor, crit ? 14 : 8);
     if (meteor.hp <= 0) {
       this.destroy(meteor, true);
     } else {
       meteor.repaint();
       this.sfx.hitTick(at);
     }
+    this.events.onHit?.(meteor, at, dealt, crit);
   }
 
   destroy(meteor: Meteor, byPlayer: boolean) {
@@ -57,6 +67,7 @@ export class MeteorField {
     explode(this.particles, meteor.position, meteor.radius, meteor.tier.glowColor);
     this.sfx.explosion(meteor.radius, meteor.position);
     this.events.onDestroyed(meteor, byPlayer);
+    if (byPlayer && meteor.type.split) this.events.onSplit?.(meteor);
     meteor.dispose(this.scene);
   }
 

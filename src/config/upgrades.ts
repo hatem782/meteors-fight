@@ -204,7 +204,7 @@ export const UPGRADE_CARDS: readonly UpgradeCard[] = [
 ];
 
 /** Cards whose feature isn't built yet (see docs/PROGRESS.md). They are never offered. */
-export const PENDING_CARDS: ReadonlySet<UpgradeId> = new Set<UpgradeId>(['crit', 'explosive', 'cryo', 'chain', 'healer', 'laserShip', 'rocketShip', 'rocketRack']);
+export const PENDING_CARDS: ReadonlySet<UpgradeId> = new Set<UpgradeId>(['healer', 'laserShip', 'rocketShip', 'rocketRack']);
 
 export const RARITY_WEIGHT: Record<Rarity, number> = { common: 10, rare: 4, epic: 1.5 };
 

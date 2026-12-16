@@ -1,13 +1,15 @@
 # Work in progress: Unity assets, bosses, weapons, levels and shop
 
-Branch: `react-vite` (nothing from this round is committed yet).
+Branch: `opencode-rest`. Items 1–3 of the to-do list, the endless boss and the four hit-effect cards are committed here.
 
-**Current state: stable and playable.** It compiles, builds, and passes a headless test:
-meteors use the Unity rock models, and waves follow the new `wavePlan` difficulty curve (endless style, no boss yet).
-The current guns, missiles and wingmen read `RunStats`. Credits are saved to the profile at game over,
-but there is no shop UI to spend them yet.
+**Current state: stable and playable.** It compiles and builds. Meteors use the Unity rock models,
+waves follow the new `wavePlan` difficulty curve, and in endless mode a boss appears after every 5th wave.
+The current guns, missiles and wingmen read `RunStats` and still shoot meteors only (see item 5);
+the boss is built, animated and can damage you, but switching weapons/HUD to `Target` is still to do.
+Credits are saved to the profile at game over, but there is no shop UI to spend them yet.
 Cards for features not built yet are hidden through `PENDING_CARDS` in `config/upgrades.ts`.
-Remove an id from that set once its feature exists. `combat/Target.ts` is temporarily `Target = Meteor`.
+Remove an id from that set once its feature exists. `combat/Target.ts` is now
+`Target = Meteor | BossPart | BossProjectile`.
 
 ## The request
 
@@ -71,19 +73,37 @@ Remove an id from that set once its feature exists. `combat/Target.ts` is tempor
 - **`game/meteors/Meteor.ts`:** uses the Unity rock models with tier-tinted body and glow, and supports cryo slow-down (`freeze`). The constructor now takes `(spawn, useModels)`.
 - **`Particles.density` + `spawnDecor()`** (for quality), and **`Stage.setMaxPixelRatio()`**.
 
-## To do (in this order)
+### 5. Combat (branch `opencode-rest`, items 1–3 of the to-do list)
 
-1. **`game/boss/`** (new):
-   - `BossPart.ts`: turret, shard or core; a `Target` with `kind: 'boss'`.
-   - `BossProjectiles.ts`: shootable energy orbs, `kind: 'projectile'`, using the `gem_2` model.
-   - `Boss.ts`: built from `bossLayout.ts` × `def.scale`, faces the player, shell spins. Runs the three phases, the core shield bubble, the approach and ram, and minions.
-2. **`game/combat/Battlefield.ts`** (new):
-   - Owns the meteors, the boss and the projectiles.
-   - Provides `targets`, `damage()` (meteor armour, bounce off shielded parts), `raycast()`, `mostUrgent()` and `splash()`.
-   - Also add `combat/hitEffects.ts` (crit, explosive splash, chain lightning, cryo).
-3. **Meteors:**
-   - `MeteorField`: pass `useModels`, apply armour, handle `split`.
-   - `WaveDirector`: run from `WavePlan` (`config/levels.ts`) and add `spawnMinions()`.
+- **`game/boss/BossPart.ts`** (new): a turret, shard or core is a `Target` with `kind: 'boss'`.
+  Each part is built from its `BossPiece` in `config/bossLayout.ts` × `def.scale`, using
+  `models.rock()` (`planet` for the core) with procedural fallbacks. The core's
+  `vulnerable` flag is false while the shell is up.
+- **`game/boss/BossProjectiles.ts`** (new): shootable energy orbs (`kind: 'projectile'`)
+  using the `gem_2` model, with their own velocity, damage and impact countdown.
+- **`game/boss/Boss.ts`** (new): assembles the layout (core, 8–23 shards, 2–4 turrets),
+  faces the player, spins the shell, runs ARMED → ARMOR → CORE, shields the core until
+  the shell breaks, approaches and rams, fires orbs and launches minions via `WaveDirector`.
+- **`game/combat/Battlefield.ts`** (new): owns the meteor field and the boss, exposes
+  `targets`, `damage()` (armour, shields), `raycast()`, `mostUrgent()`, `splash()` and
+  `soonestImpact()`. Secondary damage is depth-guarded so splash/chain can't recurse.
+- **`game/combat/hitEffects.ts`** (new): crit rolls (ignore armour), explosive splash,
+  chain lightning and cryo slow. `MeteorField.damage()` rolls crits and reports the
+  landed hit; `Battlefield` applies the other effects to any `Target`.
+  `crit`, `explosive`, `cryo` and `chain` are removed from `PENDING_CARDS`.
+- **`game/meteors/MeteorField.ts`:** optional model flag, armour/crits, split event,
+  hit callback for the battlefield. **`game/meteors/WaveDirector.ts`:** `spawnMinions()`
+  and `setPaused()` so meteors hold off while a boss is active.
+- **`game/Game.ts`:** creates the battlefield, spawns `ENDLESS_BOSSES` after every
+  `ENDLESS_BOSS_EVERY`th cleared wave (with a `GAME.bossWarning` delay), handles orb
+  impacts/rams, boss rewards/phases, minions and the `BossHud` snapshot. The boss can be
+  spawned from `__game.debug.spawnBoss()`.
+
+## To do (in this order; numbers 1–3 are done — see above)
+
+1. ~~**`game/boss/`** (`BossPart.ts`, `BossProjectiles.ts`, `Boss.ts`)~~ — **DONE**, see above.
+2. ~~**`game/combat/Battlefield.ts` + `combat/hitEffects.ts`**~~ — **DONE**, see above.
+3. ~~**Meteors: `MeteorField` + `WaveDirector`**~~ — **DONE**, see above.
 4. **`game/run/RunDirector.ts`** (new): runs waves → boss warning → boss → victory; endless loop with a boss every 5 waves.
 5. **Weapons:**
    - `Cannons`: reads the equipped `WeaponDef` (bolt / rail / beam).
@@ -116,4 +136,4 @@ Remove an id from that set once its feature exists. `combat/Target.ts` is tempor
     - Commit on `react-vite`. Ask before pushing (see the licence check above).
 
 Was broken before the stabilising pass (now fixed with minimal adapters): `Game.ts`, `MeteorField.ts`, `WaveDirector.ts`, `Cannons.ts`, `MissileLauncher.ts`,
-`WingmanSquadron.ts`, `PlayerShip.ts`, `TopBar.tsx`, and `combat/Target.ts` (it waits for the boss files).
+`WingmanSquadron.ts`, `PlayerShip.ts`, `TopBar.tsx`, and `combat/Target.ts`.
