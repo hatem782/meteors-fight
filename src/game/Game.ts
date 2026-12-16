@@ -1,3 +1,4 @@
+import type { Target } from './combat/Target';
 import { BOSSES } from '../config/bosses';
 import { DEG, GAME } from '../config/constants';
 import { ENDLESS_BOSSES, ENDLESS_BOSS_EVERY } from '../config/levels';
@@ -71,7 +72,7 @@ export class Game {
 
   // ---- runtime state ----
   private upgrades: UpgradeStats = createUpgradeStats();
-  private aimTarget: Meteor | null = null;
+  private aimTarget: Target | null = null;
   private cameraActive = false;
   private time = 0;
   private warningCooldown = 0;
@@ -380,7 +381,7 @@ export class Game {
       this.playWarnings(dt);
       if (this.progression.cardsPending > 0 && this.phase === 'playing') this.offerCards();
     }
-    this.aimTarget = this.phase === 'playing' ? findAimTarget(this.stage.camera, this.field.alive, settings.aimAssist) : null;
+    this.aimTarget = this.phase === 'playing' ? findAimTarget(this.stage.camera, this.battlefield.targets, settings.aimAssist) : null;
 
     this.cannons.update(dt, {
       triggers: this.triggers, canFire: playing, stats: this.upgrades,
@@ -391,16 +392,17 @@ export class Game {
       active: playing, field: this.field, bolts: this.bolts, stats: this.upgrades,
       frontHeading: this.waves.frontHeading ?? headingOf(this.stage.camera.quaternion), spawnArcH: settings.spawnArcH,
     });
-    this.bolts.update(simDt, this.field, this.phase === 'playing');
+    this.bolts.update(simDt, this.battlefield, this.phase === 'playing');
     this.particles.update(simDt);
 
     this.stage.render();
-    this.hud.draw(dt, this.field.alive, this.aimTarget, settings.showLabels);
+    const lockedMeteor = this.aimTarget?.kind === 'meteor' ? this.aimTarget : null;
+    this.hud.draw(dt, this.field.alive, lockedMeteor, settings.showLabels);
     this.radar.draw(dt, {
       heading: headingOf(this.stage.camera.quaternion),
       horizontalFov: 2 * Math.atan(Math.tan((this.stage.camera.fov * DEG) / 2) * this.stage.camera.aspect),
       meteors: this.field.alive,
-      locked: this.aimTarget,
+      locked: lockedMeteor,
       wingmen: this.wingmen.positions,
       spawnArc: settings.spawnArcH < 360 && this.waves.frontHeading != null
         ? { center: this.waves.frontHeading, width: settings.spawnArcH } : null,
@@ -470,14 +472,14 @@ export class Game {
         name: nearest.tier.name, distance: nearest.position.length(), eta: nearest.eta, danger: nearest.eta < GAME.dangerEta,
       },
       target: target && {
-        title: `${target.tier.name} ${target.type.name}`,
-        description: target.type.description,
-        color: target.tier.css,
+        title: target.kind === 'meteor' ? `${target.tier.name} ${target.type.name}` : target.kind === 'boss' ? 'BOSS PART' : 'ENERGY ORB',
+        description: target.kind === 'meteor' ? target.type.description : target.kind === 'boss' ? (target.vulnerable ? 'vulnerable' : 'shielded: destroy the turrets first') : 'shoot it down before it hits you',
+        color: target.hudColor,
         hp: Math.max(0, Math.ceil(target.hp)),
         maxHp: target.maxHp,
         distance: target.position.length(),
         eta: target.eta,
-        shielded: false,
+        shielded: !target.vulnerable,
       },
       tracking: { mode: this.orientation.mode, lowTexture: this.orientation.mode === 'vision' && this.orientation.vision.quality <= 0.5 },
       perks: (Object.entries(this.upgrades.levels) as [UpgradeId, number][]).map(([id, level]) => ({ id, level })),

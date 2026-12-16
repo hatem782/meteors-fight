@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, segmentHitsSphere } from '../../utils/math';
-import type { MeteorField } from '../meteors/MeteorField';
+import type { Battlefield } from '../combat/Battlefield';
 
 export type BoltKind = 'player' | 'wingman';
 
@@ -76,8 +76,8 @@ export class BoltPool {
     bolt.group.visible = true;
   }
 
-  /** Move bolts; when `collide` is true, hit meteors in `field`. */
-  update(dt: number, field: MeteorField, collide: boolean) {
+  /** Move bolts; when `collide` is true, hit any target on the battlefield (meteors, boss parts, boss orbs). */
+  update(dt: number, field: Battlefield, collide: boolean) {
     for (const b of this.bolts) {
       if (b.life <= 0) continue;
       b.life -= dt;
@@ -87,7 +87,7 @@ export class BoltPool {
       b.travelled += b.speed * dt;
 
       if (collide) {
-        for (const m of field.alive) {
+        for (const m of field.targets) {
           if (m.dead || b.hits.has(m.id)) continue;
           if (segmentHitsSphere(b.prev, b.pos, m.position, m.radius * 1.1 + 0.12, hitPoint)) {
             b.hits.add(m.id);

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { DEG } from '../../config/constants';
 import { clamp } from '../../utils/math';
-import type { Meteor } from '../meteors/Meteor';
+import type { Target as Meteor } from '../combat/Target';
 
 const fwd = new THREE.Vector3();
 const dir = new THREE.Vector3();

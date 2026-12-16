@@ -5,7 +5,7 @@ import { WEAPONS } from '../../config/weapons';
 import type { Sfx } from '../audio/Sfx';
 import { createGlowSprite } from '../engine/assets';
 import type { GunSide, GunTriggers } from '../input/GunTriggers';
-import type { Meteor } from '../meteors/Meteor';
+import type { Target as Meteor } from '../combat/Target';
 import type { BoltPool } from './BoltPool';
 import { leadPoint } from './targeting';
 
