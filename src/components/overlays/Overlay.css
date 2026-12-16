@@ -1,0 +1,38 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  overflow: auto;
+  background: rgba(2, 6, 12, 0.84);
+}
+.overlay--translucent {
+  background: rgba(2, 6, 12, 0.7);
+}
+
+.overlay__card {
+  width: 100%;
+  max-width: 440px;
+  max-height: 100%;
+  overflow: auto;
+  padding: 22px;
+}
+.overlay__card h1 {
+  margin: 0 0 6px;
+  font-size: 26px;
+  letter-spacing: 0.15em;
+  color: var(--accent);
+  text-shadow: 0 0 14px rgba(127, 245, 224, 0.6);
+}
+.overlay__card p,
+.overlay__card li {
+  font-size: 13px;
+  line-height: 1.5;
+}
+.overlay__card ul {
+  margin: 8px 0;
+  padding-left: 18px;
+}

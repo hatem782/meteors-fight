@@ -1,0 +1,20 @@
+.nova-button {
+  position: fixed;
+  left: 50%;
+  bottom: calc(26px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  border: 2px solid #c08bff;
+  background: rgba(40, 10, 60, 0.55);
+  font-size: 10px;
+  touch-action: none;
+}
+.nova-button b {
+  display: block;
+  font-size: 18px;
+}
+.nova-button:disabled {
+  opacity: 0.35;
+}

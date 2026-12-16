@@ -1,0 +1,26 @@
+.viewport__video,
+.viewport__layer {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.viewport__video {
+  z-index: 0;
+  object-fit: cover; /* Stage.resize() assumes "cover" when matching the 3D camera */
+  opacity: 0;
+  transition: opacity 0.6s;
+}
+.viewport__video.is-live {
+  opacity: 1;
+}
+
+.viewport__gl {
+  z-index: 1;
+}
+
+.viewport__hud {
+  z-index: 2;
+  pointer-events: none;
+}
