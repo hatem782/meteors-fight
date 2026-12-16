@@ -72,6 +72,17 @@ export class Particles {
     this.material.uniforms.uScale.value = scale;
   }
 
+  /**
+   * 0..1: share of "decorative" particles (trails, smoke) that are actually spawned.
+   * Lowered by the Graphics → Quality setting on slow phones.
+   */
+  density = 1;
+
+  /** Like `spawn`, but skipped randomly according to `density`. Use for trails/smoke. */
+  spawnDecor(p: THREE.Vector3, v: THREE.Vector3 | null, color: THREE.Color, size: number, life: number, drag = 0, grow = 0) {
+    if (this.density >= 1 || Math.random() < this.density) this.spawn(p, v, color, size, life, drag, grow);
+  }
+
   spawn(p: THREE.Vector3, v: THREE.Vector3 | null, color: THREE.Color, size: number, life: number, drag = 0, grow = 0) {
     const i = this.next;
     this.next = (i + 1) % this.max;

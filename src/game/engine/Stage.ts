@@ -25,7 +25,7 @@ export class Stage {
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    this.setMaxPixelRatio(1.5);
     this.renderer.setClearColor(0x000000, 0);
 
     this.scene.add(this.camera); // the guns are children of the camera
@@ -40,6 +40,11 @@ export class Stage {
 
     this.stars = Stage.createStarfield();
     this.scene.add(this.stars);
+  }
+
+  /** Rendering resolution cap (Graphics → Quality). Call `resize` afterwards. */
+  setMaxPixelRatio(max: number) {
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, max));
   }
 
   /** Stars are only shown when there is no camera feed (desktop / camera denied). */
