@@ -344,7 +344,7 @@ export class Game {
   /** Spawns the next endless boss in front of the player. */
   private spawnBoss() {
     const wave = this.waves.wave;
-    const index = Math.floor(wave / ENDLESS_BOSS_EVERY) - 1;
+    const index = Math.max(0, Math.floor(wave / ENDLESS_BOSS_EVERY) - 1);
     const id = ENDLESS_BOSSES[index % ENDLESS_BOSSES.length];
     const heading = this.waves.frontHeading ?? headingOf(this.stage.camera.quaternion);
     const position = directionFrom(heading, 0).multiplyScalar(BOSSES[id].distance);
